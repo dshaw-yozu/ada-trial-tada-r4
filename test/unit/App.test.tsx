@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../src/App";
 import { STORAGE_KEY, saveTasks } from "../../src/tasks";
 
@@ -135,4 +135,41 @@ test("tasks added in two pages open at once are both kept", () => {
   render(<App />);
 
   expect(listedTitles()).toEqual(["Buy stamps", "Fix the shed door"]);
+});
+
+test("a task added when storage is full is listed and the page says it was not saved", () => {
+  render(<App />);
+  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("storage is full", "QuotaExceededError");
+  });
+
+  try {
+    addTask({ title: "Buy stamps" });
+  } finally {
+    full.mockRestore();
+  }
+
+  expect(listedTitles()).toEqual(["Buy stamps"]);
+  expect(screen.getByRole("alert").textContent).toBe(
+    "Buy stamps could not be saved in this browser's storage, so it will be gone after a reload.",
+  );
+  expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
+  expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+});
+
+test("the not-saved message goes once a later task is saved", () => {
+  render(<App />);
+  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("storage is full", "QuotaExceededError");
+  });
+  try {
+    addTask({ title: "Buy stamps" });
+  } finally {
+    full.mockRestore();
+  }
+
+  addTask({ title: "Fix the shed door" });
+
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(listedTitles()).toEqual(["Fix the shed door"]);
 });
