@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "Nothing to seed: the app keeps its data in the browser, so each test sets up its own."

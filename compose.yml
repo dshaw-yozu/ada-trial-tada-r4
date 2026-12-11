@@ -1,0 +1,12 @@
+services:
+  web:
+    build: .
+    ports:
+      - "${PORT:-8080}:80"
+    mem_limit: ${ADA_MEMORY_BYTES:-512m}
+    cpus: ${ADA_CPUS:-1}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  test:
+    name: Tests and build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install the locked packages
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Playwright's browsers and their system libraries
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Unit tests, with coverage
+        run: npm run test:coverage
+
+      - name: Report the changed lines' coverage as coverage/patch
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          description=$(node --input-type=module <<'JS'
+          import { execFileSync } from "node:child_process";
+          import { readFileSync } from "node:fs";
+          import path from "node:path";
+
+          const changed = new Map();
+          let file = null;
+          const diff = execFileSync("git", ["diff", "--unified=0", "--no-color", "--no-renames", `${process.env.BASE}...${process.env.HEAD}`],
+            { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+          for (const line of diff.split("\n")) {
+            if (line.startsWith("+++ ")) {
+              file = line === "+++ /dev/null" ? null : line.slice("+++ b/".length);
+              if (file && !changed.has(file)) changed.set(file, new Set());
+            } else if (file && line.startsWith("@@ ")) {
+              const [, start, count = "1"] = line.match(/\+(\d+)(?:,(\d+))?/);
+              for (let n = 0; n < Number(count); n++) changed.get(file).add(Number(start) + n);
+            }
+          }
+
+          let source = null, coverable = 0, covered = 0;
+          for (const line of readFileSync("coverage/lcov.info", "utf8").split("\n")) {
+            if (line.startsWith("SF:")) source = path.relative(process.cwd(), path.resolve(line.slice(3)));
+            else if (line.startsWith("DA:")) {
+              const [number, hits] = line.slice(3).split(",");
+              if (!changed.get(source)?.has(Number(number))) continue;
+              coverable++;
+              if (Number(hits) > 0) covered++;
+            }
+          }
+
+          console.log(coverable === 0
+            ? "100% of the changed lines run under a test: none of them needs one"
+            : `${Math.floor((covered / coverable) * 1000) / 10}% of the changed lines run under a test (${covered} of ${coverable})`);
+          JS
+          )
+          echo "$description"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD" \
+            -f state=success -f context=coverage/patch -f description="$description" > /dev/null
+
+      - name: Build
+        run: npm run build
+
+      - name: Browser tests
+        run: npm run test:browser
+
+  environment:
+    name: Ada's environment scripts
+    runs-on: ubuntu-24.04
+    env:
+      ADA_ENVIRONMENT: ada-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      ADA_INSTANCES: head
+      ADA_HEAD_DIR: ${{ github.workspace }}
+      ADA_HEAD_PORT: "8080"
+      ADA_PORTS: 8100-8149
+      ADA_MEMORY_BYTES: "536870912"
+      ADA_CPUS: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: up, as Ada's environment host runs it
+        id: up
+        run: |
+          echo "ADA_STATE=$RUNNER_TEMP/ada-state" >> "$GITHUB_ENV"
+          export ADA_STATE="$RUNNER_TEMP/ada-state"
+          output=$(bash ada/environment/up)
+          echo "$output"
+          echo "url=$(tail -n 1 <<<"$output" | jq -er .head.url)" >> "$GITHUB_OUTPUT"
+
+      - name: The app answers, on a deep link and a QA host's name too
+        env:
+          URL: ${{ steps.up.outputs.url }}
+        run: |
+          curl -fsS "$URL/" | grep -q 'id="root"'
+          curl -fsS -H 'Host: qa-1.ada.example' "$URL/a/deep/link" | grep -q 'id="root"'
+
+      - name: seed
+        run: bash ada/environment/seed
+
+      - name: down, then down again with nothing up
+        if: always()
+        run: |
+          bash ada/environment/down
+          bash ada/environment/down
+          test -z "$(docker ps -aq --filter "label=com.docker.compose.project=$ADA_ENVIRONMENT-head")"

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+empty=$(mktemp -d)
+trap 'rmdir "$empty"' EXIT
+cd "$empty"
+
+for copy in head pre-change; do
+  docker compose --project-name "$ADA_ENVIRONMENT-$copy" down --volumes --remove-orphans --rmi local
+done

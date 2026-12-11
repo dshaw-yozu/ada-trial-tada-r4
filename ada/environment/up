@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+logs="$ADA_STATE/logs"
+mkdir -p "$logs"
+copies=()
+for copy in $ADA_INSTANCES; do
+  case "$copy" in
+    head) dir="$ADA_HEAD_DIR" port="$ADA_HEAD_PORT" ;;
+    pre-change) dir="$ADA_PRE_CHANGE_DIR" port="$ADA_PRE_CHANGE_PORT" ;;
+    *) echo "ada/environment/up: ADA_INSTANCES names $copy, which isn't head or pre-change" >&2; exit 1 ;;
+  esac
+  log="$logs/$copy.log"
+  if ! PORT="$port" docker compose --file "$dir/compose.yml" --project-name "$ADA_ENVIRONMENT-$copy" --progress plain up --detach --build --wait >>"$log" 2>&1; then
+    echo "ada/environment/up: the $copy copy didn't start:" >&2
+    { grep -i -E 'error|fail|unhealthy' "$log" | grep -v 'View build details' | tail -n 6; } >&2 || tail -n 12 "$log" >&2
+    exit 1
+  fi
+  copies+=("\"$copy\":{\"url\":\"http://localhost:$port\"}")
+done
+(IFS=,; printf '{%s}\n' "${copies[*]}")
