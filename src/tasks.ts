@@ -67,16 +67,35 @@ function browserStorage(): Storage | null {
   }
 }
 
-// Missing or unreadable data loads as an empty list, so the app still opens.
-export function loadTasks(storage: Storage | null = browserStorage()): Task[] {
+// Null when there is no storage or it cannot be read. Stored data that is not a task list reads as no tasks.
+function readTasks(storage: Storage | null): Task[] | null {
+  let stored: string | null;
   try {
-    const stored = storage?.getItem(STORAGE_KEY);
-    if (!stored) return [];
+    if (!storage) return null;
+    stored = storage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  if (!stored) return [];
+  try {
     const parsed: unknown = JSON.parse(stored);
     return Array.isArray(parsed) ? parsed.filter(isTask) : [];
   } catch {
     return [];
   }
+}
+
+// Missing or unreadable data loads as an empty list, so the app still opens.
+export function loadTasks(storage: Storage | null = browserStorage()): Task[] {
+  return readTasks(storage) ?? [];
+}
+
+// Another tab may have saved tasks since this one loaded, so a new task joins what storage holds now.
+// Only when storage cannot be read does it join the tasks this tab shows.
+export function appendTask(shown: Task[], task: Task, storage: Storage | null = browserStorage()): Task[] {
+  const next = [...(readTasks(storage) ?? shown), task];
+  saveTasks(next, storage);
+  return next;
 }
 
 export function saveTasks(tasks: Task[], storage: Storage | null = browserStorage()): void {

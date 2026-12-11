@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { createTask, formatDueDate, loadTasks, saveTasks, type Task } from "./tasks";
+import { appendTask, createTask, formatDueDate, loadTasks, type Task } from "./tasks";
 
 export function App() {
   const [tasks, setTasks] = useState<Task[]>(() => loadTasks());
@@ -11,9 +11,7 @@ export function App() {
     event.preventDefault();
     const task = createTask(title, dueDate, tags);
     if (!task) return;
-    const next = [...tasks, task];
-    saveTasks(next);
-    setTasks(next);
+    setTasks(appendTask(tasks, task));
     setTitle("");
     setDueDate("");
     setTags("");
@@ -50,7 +48,7 @@ export function App() {
       ) : (
         <ul aria-label="Tasks">
           {tasks.map((task, index) => (
-            // The list only grows at its end, so a task's place is a stable key.
+            // A task item holds no state of its own, so its place is a safe key.
             <li key={index}>
               <span>{task.title}</span>
               {task.dueDate && (

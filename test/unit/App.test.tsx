@@ -5,11 +5,14 @@ import { STORAGE_KEY, saveTasks } from "../../src/tasks";
 
 beforeEach(() => localStorage.clear());
 
-function addTask({ title, dueDate = "", tags = "" }: { title: string; dueDate?: string; tags?: string }) {
-  fireEvent.change(screen.getByLabelText("Title"), { target: { value: title } });
-  fireEvent.change(screen.getByLabelText("Due date"), { target: { value: dueDate } });
-  fireEvent.change(screen.getByLabelText("Tags"), { target: { value: tags } });
-  fireEvent.submit(screen.getByRole("form", { name: "Add a task" }));
+function addTask(
+  { title, dueDate = "", tags = "" }: { title: string; dueDate?: string; tags?: string },
+  page: ReturnType<typeof within> = screen,
+) {
+  fireEvent.change(page.getByLabelText("Title"), { target: { value: title } });
+  fireEvent.change(page.getByLabelText("Due date"), { target: { value: dueDate } });
+  fireEvent.change(page.getByLabelText("Tags"), { target: { value: tags } });
+  fireEvent.submit(page.getByRole("form", { name: "Add a task" }));
 }
 
 function listedTitles() {
@@ -114,4 +117,22 @@ test("two tasks with the same title are both listed with their own tags", () => 
     "garden",
     "office",
   ]);
+});
+
+test("tasks added in two pages open at once are both kept", () => {
+  const first = render(<App />);
+  const second = render(<App />);
+
+  addTask({ title: "Buy stamps" }, within(first.container));
+  addTask({ title: "Fix the shed door" }, within(second.container));
+
+  expect(within(second.container).getAllByText(/^(Buy stamps|Fix the shed door)$/).map((title) => title.textContent)).toEqual(
+    ["Buy stamps", "Fix the shed door"],
+  );
+  first.unmount();
+  second.unmount();
+
+  render(<App />);
+
+  expect(listedTitles()).toEqual(["Buy stamps", "Fix the shed door"]);
 });

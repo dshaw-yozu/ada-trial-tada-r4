@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { STORAGE_KEY, createTask, formatDueDate, loadTasks, parseTags, saveTasks, type Task } from "../../src/tasks";
+import { STORAGE_KEY, appendTask, createTask, formatDueDate, loadTasks, parseTags, saveTasks, type Task } from "../../src/tasks";
 
 beforeEach(() => localStorage.clear());
 
@@ -88,6 +88,71 @@ describe("loadTasks and saveTasks", () => {
   test("no storage at all loads as an empty list and saves nothing", () => {
     expect(loadTasks(null)).toEqual([]);
     expect(() => saveTasks([{ title: "Buy stamps", tags: [] }], null)).not.toThrow();
+  });
+});
+
+describe("appendTask", () => {
+  test("adds the task at the end of the stored list and saves it", () => {
+    saveTasks([{ title: "Water the tomatoes", tags: [] }]);
+
+    const next = appendTask([{ title: "Water the tomatoes", tags: [] }], { title: "Fix the shed door", tags: ["garden"] });
+
+    expect(next).toEqual([
+      { title: "Water the tomatoes", tags: [] },
+      { title: "Fix the shed door", tags: ["garden"] },
+    ]);
+    expect(loadTasks()).toEqual(next);
+  });
+
+  test("keeps tasks another tab saved after this one loaded", () => {
+    const shown = loadTasks();
+    saveTasks([{ title: "Buy stamps", tags: [] }]);
+
+    expect(appendTask(shown, { title: "Fix the shed door", tags: [] })).toEqual([
+      { title: "Buy stamps", tags: [] },
+      { title: "Fix the shed door", tags: [] },
+    ]);
+    expect(loadTasks()).toEqual([
+      { title: "Buy stamps", tags: [] },
+      { title: "Fix the shed door", tags: [] },
+    ]);
+  });
+
+  test("into empty storage makes a list of one", () => {
+    expect(appendTask([], { title: "Buy stamps", tags: [] })).toEqual([{ title: "Buy stamps", tags: [] }]);
+    expect(loadTasks()).toEqual([{ title: "Buy stamps", tags: [] }]);
+  });
+
+  test("stored data that is not JSON is replaced by a list of the new task", () => {
+    localStorage.setItem(STORAGE_KEY, "{not json");
+
+    expect(appendTask([], { title: "Buy stamps", tags: [] })).toEqual([{ title: "Buy stamps", tags: [] }]);
+    expect(loadTasks()).toEqual([{ title: "Buy stamps", tags: [] }]);
+  });
+
+  test("with no storage at all, adds to the tasks shown", () => {
+    expect(appendTask([{ title: "Water the tomatoes", tags: [] }], { title: "Buy stamps", tags: [] }, null)).toEqual([
+      { title: "Water the tomatoes", tags: [] },
+      { title: "Buy stamps", tags: [] },
+    ]);
+  });
+
+  test("with a storage that cannot be read, adds to the tasks shown", () => {
+    const saved: string[] = [];
+    const unreadable = {
+      getItem: () => {
+        throw new Error("storage is unavailable");
+      },
+      setItem: (_key: string, value: string) => saved.push(value),
+    } as unknown as Storage;
+
+    const next = appendTask([{ title: "Water the tomatoes", tags: [] }], { title: "Buy stamps", tags: [] }, unreadable);
+
+    expect(next).toEqual([
+      { title: "Water the tomatoes", tags: [] },
+      { title: "Buy stamps", tags: [] },
+    ]);
+    expect(saved).toEqual([JSON.stringify(next)]);
   });
 });
 
