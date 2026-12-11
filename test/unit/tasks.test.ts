@@ -79,7 +79,7 @@ describe("loadTasks and saveTasks", () => {
 
     try {
       expect(loadTasks()).toEqual([]);
-      expect(() => saveTasks([{ title: "Buy stamps", tags: [] }])).not.toThrow();
+      expect(saveTasks([{ title: "Buy stamps", tags: [] }])).toBe(false);
     } finally {
       blocked.mockRestore();
     }
@@ -87,7 +87,21 @@ describe("loadTasks and saveTasks", () => {
 
   test("no storage at all loads as an empty list and saves nothing", () => {
     expect(loadTasks(null)).toEqual([]);
-    expect(() => saveTasks([{ title: "Buy stamps", tags: [] }], null)).not.toThrow();
+    expect(saveTasks([{ title: "Buy stamps", tags: [] }], null)).toBe(false);
+  });
+
+  test("saving says whether the tasks were saved", () => {
+    expect(saveTasks([{ title: "Buy stamps", tags: [] }])).toBe(true);
+  });
+
+  test("a storage that refuses the write saves nothing and does not throw", () => {
+    const full = {
+      setItem: () => {
+        throw new DOMException("storage is full", "QuotaExceededError");
+      },
+    } as unknown as Storage;
+
+    expect(saveTasks([{ title: "Buy stamps", tags: [] }], full)).toBe(false);
   });
 });
 
@@ -95,12 +109,16 @@ describe("appendTask", () => {
   test("adds the task at the end of the stored list and saves it", () => {
     saveTasks([{ title: "Water the tomatoes", tags: [] }]);
 
-    const next = appendTask([{ title: "Water the tomatoes", tags: [] }], { title: "Fix the shed door", tags: ["garden"] });
+    const { tasks: next, saved } = appendTask([{ title: "Water the tomatoes", tags: [] }], {
+      title: "Fix the shed door",
+      tags: ["garden"],
+    });
 
     expect(next).toEqual([
       { title: "Water the tomatoes", tags: [] },
       { title: "Fix the shed door", tags: ["garden"] },
     ]);
+    expect(saved).toBe(true);
     expect(loadTasks()).toEqual(next);
   });
 
@@ -108,7 +126,7 @@ describe("appendTask", () => {
     const shown = loadTasks();
     saveTasks([{ title: "Buy stamps", tags: [] }]);
 
-    expect(appendTask(shown, { title: "Fix the shed door", tags: [] })).toEqual([
+    expect(appendTask(shown, { title: "Fix the shed door", tags: [] }).tasks).toEqual([
       { title: "Buy stamps", tags: [] },
       { title: "Fix the shed door", tags: [] },
     ]);
@@ -119,22 +137,25 @@ describe("appendTask", () => {
   });
 
   test("into empty storage makes a list of one", () => {
-    expect(appendTask([], { title: "Buy stamps", tags: [] })).toEqual([{ title: "Buy stamps", tags: [] }]);
+    expect(appendTask([], { title: "Buy stamps", tags: [] }).tasks).toEqual([{ title: "Buy stamps", tags: [] }]);
     expect(loadTasks()).toEqual([{ title: "Buy stamps", tags: [] }]);
   });
 
   test("stored data that is not JSON is replaced by a list of the new task", () => {
     localStorage.setItem(STORAGE_KEY, "{not json");
 
-    expect(appendTask([], { title: "Buy stamps", tags: [] })).toEqual([{ title: "Buy stamps", tags: [] }]);
+    expect(appendTask([], { title: "Buy stamps", tags: [] }).tasks).toEqual([{ title: "Buy stamps", tags: [] }]);
     expect(loadTasks()).toEqual([{ title: "Buy stamps", tags: [] }]);
   });
 
-  test("with no storage at all, adds to the tasks shown", () => {
-    expect(appendTask([{ title: "Water the tomatoes", tags: [] }], { title: "Buy stamps", tags: [] }, null)).toEqual([
-      { title: "Water the tomatoes", tags: [] },
-      { title: "Buy stamps", tags: [] },
-    ]);
+  test("with no storage at all, adds to the tasks shown and says it was not saved", () => {
+    expect(appendTask([{ title: "Water the tomatoes", tags: [] }], { title: "Buy stamps", tags: [] }, null)).toEqual({
+      tasks: [
+        { title: "Water the tomatoes", tags: [] },
+        { title: "Buy stamps", tags: [] },
+      ],
+      saved: false,
+    });
   });
 
   test("with a storage that cannot be read, adds to the tasks shown", () => {
@@ -148,11 +169,34 @@ describe("appendTask", () => {
 
     const next = appendTask([{ title: "Water the tomatoes", tags: [] }], { title: "Buy stamps", tags: [] }, unreadable);
 
-    expect(next).toEqual([
-      { title: "Water the tomatoes", tags: [] },
-      { title: "Buy stamps", tags: [] },
-    ]);
-    expect(saved).toEqual([JSON.stringify(next)]);
+    expect(next).toEqual({
+      tasks: [
+        { title: "Water the tomatoes", tags: [] },
+        { title: "Buy stamps", tags: [] },
+      ],
+      saved: true,
+    });
+    expect(saved).toEqual([JSON.stringify(next.tasks)]);
+  });
+
+  test("with a storage that is full, adds to the tasks shown, says it was not saved and keeps what was stored", () => {
+    saveTasks([{ title: "Water the tomatoes", tags: [] }]);
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("storage is full", "QuotaExceededError");
+    });
+
+    try {
+      expect(appendTask([{ title: "Clean the gutters", tags: [] }], { title: "Buy stamps", tags: [] })).toEqual({
+        tasks: [
+          { title: "Clean the gutters", tags: [] },
+          { title: "Buy stamps", tags: [] },
+        ],
+        saved: false,
+      });
+    } finally {
+      full.mockRestore();
+    }
+    expect(loadTasks()).toEqual([{ title: "Water the tomatoes", tags: [] }]);
   });
 });
 

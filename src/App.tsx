@@ -6,12 +6,15 @@ export function App() {
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [tags, setTags] = useState("");
+  const [unsavedTitle, setUnsavedTitle] = useState<string | null>(null);
 
   function addTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const task = createTask(title, dueDate, tags);
     if (!task) return;
-    setTasks(appendTask(tasks, task));
+    const { tasks: next, saved } = appendTask(tasks, task);
+    setTasks(next);
+    setUnsavedTitle(saved ? null : task.title);
     setTitle("");
     setDueDate("");
     setTags("");
@@ -41,6 +44,9 @@ export function App() {
         </label>
         <button type="submit">Add task</button>
       </form>
+      {unsavedTitle !== null && (
+        <p role="alert">{unsavedTitle} could not be saved in this browser's storage, so it will be gone after a reload.</p>
+      )}
 
       <h2>Tasks</h2>
       {tasks.length === 0 ? (

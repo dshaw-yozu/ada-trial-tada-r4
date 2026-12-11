@@ -91,13 +91,24 @@ export function loadTasks(storage: Storage | null = browserStorage()): Task[] {
 }
 
 // Another tab may have saved tasks since this one loaded, so a new task joins what storage holds now.
-// Only when storage cannot be read does it join the tasks this tab shows.
-export function appendTask(shown: Task[], task: Task, storage: Storage | null = browserStorage()): Task[] {
+// When storage cannot be read or written, it joins the tasks this tab shows, so none of them vanish from view.
+export function appendTask(
+  shown: Task[],
+  task: Task,
+  storage: Storage | null = browserStorage(),
+): { tasks: Task[]; saved: boolean } {
   const next = [...(readTasks(storage) ?? shown), task];
-  saveTasks(next, storage);
-  return next;
+  if (saveTasks(next, storage)) return { tasks: next, saved: true };
+  return { tasks: [...shown, task], saved: false };
 }
 
-export function saveTasks(tasks: Task[], storage: Storage | null = browserStorage()): void {
-  storage?.setItem(STORAGE_KEY, JSON.stringify(tasks));
+// False when there is no storage or it refuses the write, such as when it is full.
+export function saveTasks(tasks: Task[], storage: Storage | null = browserStorage()): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    return true;
+  } catch {
+    return false;
+  }
 }
