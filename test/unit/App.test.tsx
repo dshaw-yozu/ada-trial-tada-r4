@@ -5,5 +5,5 @@ import { App } from "../../src/App";
 test("the app shows its name as the page's heading", () => {
   render(<App />);
 
-  expect(screen.getByRole("heading", { level: 1, name: "Starter app" })).toBeDefined();
+  expect(screen.getByRole("heading", { level: 1, name: "Ta-Da tasks" })).toBeDefined();
 });

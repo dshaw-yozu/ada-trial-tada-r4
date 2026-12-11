@@ -1,4 +1,4 @@
-# Starter app
+# Ta-Da tasks
 
 A one-page React app in TypeScript, built with Vite, with unit tests in Vitest and browser tests in Playwright.
 

@@ -1,7 +1,7 @@
 export function App() {
   return (
     <main>
-      <h1>Starter app</h1>
+      <h1>Ta-Da tasks</h1>
     </main>
   );
 }
